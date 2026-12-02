@@ -5,7 +5,7 @@
 #include "app_state.h"
 #include "flow_model.h"
 #include "model_control.h"
-#include "i2c_mux.h"
+#include "i2c_buses.h"
 #include "temperature_sensors.h"
 #include "tof_sensors.h"
 #include "timer_service.h"
@@ -14,7 +14,7 @@ static char line[96];
 static uint8_t used=0, debugLevel=0;
 static void help() {
   Serial.println(F("commands: status, comp on|off, vent on|off|<%>, gate <%>, flow model [power gate],"));
-  Serial.println(F("timer start|pause|reset|status, i2c scan|mux, tof on|off|scan|status|read,"));
+  Serial.println(F("timer start|pause|reset|status, temp status, i2c scan, tof on|off|scan|status|read,"));
   Serial.println(F("control manual|auto|setpoint NONE|30..500|status, debug off|sensors|all"));
 }
 static bool number(const char *s,float &v) { if(!s||!*s)return false; char *end; v=(float)strtod(s,&end); return *end==0; }
@@ -77,7 +77,8 @@ static void handle(char *s) {
     return;
   }
   if(!strcmp(cmd,"timer")) { if(arg&&!strcmp(arg,"start"))timerServiceStart(millis()); else if(arg&&!strcmp(arg,"pause"))timerServicePause(millis()); else if(arg&&!strcmp(arg,"reset"))timerServiceReset(millis()); else if(arg&&!strcmp(arg,"status")){char b[16];timerServiceFormat(b,sizeof(b));Serial.println(b);} else help(); return; }
-  if(!strcmp(cmd,"i2c")) { if(arg&&!strcmp(arg,"scan"))i2cMuxScanBus(); else if(arg&&!strcmp(arg,"mux"))i2cMuxScanChannels(); else help(); return; }
+  if(!strcmp(cmd,"temp")) { if(arg&&!strcmp(arg,"status"))temperatureSensorsPrintStatus(); else help(); return; }
+  if(!strcmp(cmd,"i2c")) { if(arg&&!strcmp(arg,"scan"))i2cStartScan(); else help(); return; }
   if(!strcmp(cmd,"tof")) { if(arg&&!strcmp(arg,"on"))tofSensorsSetEnabled(true); else if(arg&&!strcmp(arg,"off"))tofSensorsSetEnabled(false); else if(arg&&!strcmp(arg,"scan"))tofSensorsScan(); else if(arg&&!strcmp(arg,"status"))tofSensorsPrintStatus(); else if(arg&&!strcmp(arg,"read"))tofSensorsReadNow(); else help(); return; }
   if(!strcmp(cmd,"control")) {
     float v;

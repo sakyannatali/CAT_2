@@ -14,7 +14,9 @@ edited automatically.
 | Flow-target edit | `bFlowMinus`, `tFlowSet`, `bFlowPlus`, `bFlowApply` | `flowSetpoint`, `applyFlowSetpointEdit()` |
 | Applied target / AUTO power / warning | `fSetpoint`, `fPiOutput`, `fError` | `flowSetpoint`, `modelTargetFanPowerPercent`, `modelStatus` |
 | Timer | `fTimer`, `bTimerStart`, `bTimerReset` | `timer_service.cpp` |
-| Temperatures | `fTIn`, `fTSkin1`, `fTSkin2` | `temperature_sensors.cpp` |
+| Outlet temperature | `fTIn` | DS18B20 on A10 |
+| Left skin temperature | `fTSkin1` | MLX90614 `0x5A`, Wire D20/D21 |
+| Right skin temperature | `fTSkin2` | MLX90614 `0x5A`, software I²C D22/D23 |
 | Calculated output flows | `fVolume1`, `fVolume2` | `flow_model.cpp` / `model_control.cpp` |
 | Distances | `fLSkin1`, `fLSkin2` | `tof_sensors.cpp` |
 

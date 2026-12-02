@@ -4,6 +4,7 @@
 #include "config.h"
 #include "pure_logic.h"
 #include "flow_model.h"
+#include "mlx_logic.h"
 
 // Native tests intentionally compile the pure model implementation without the
 // Arduino-only control modules.
@@ -177,6 +178,96 @@ void test_configurable_gate_servo_points() {
   TEST_ASSERT_FLOAT_WITHIN(0.001f,(neg50+zero)*0.5f,gateAngleForSignedCommand(-25.0f,neg100,neg50,zero,pos50,pos100));
   TEST_ASSERT_FLOAT_WITHIN(0.001f,(zero+pos50)*0.5f,gateAngleForSignedCommand(25.0f,neg100,neg50,zero,pos50,pos100));
 }
+void test_mlx_bus_and_nextion_mapping() {
+  const SkinSensorConfig &left = SKIN_SENSORS[SKIN_LEFT];
+  const SkinSensorConfig &right = SKIN_SENSORS[SKIN_RIGHT];
+  TEST_ASSERT_EQUAL(I2cBus::Wire, left.bus);
+  TEST_ASSERT_EQUAL(I2cBus::Software, right.bus);
+  TEST_ASSERT_EQUAL_HEX8(0x5A, left.address);
+  TEST_ASSERT_EQUAL_HEX8(0x5A, right.address);
+  TEST_ASSERT_EQUAL_UINT8(20, left.sda);
+  TEST_ASSERT_EQUAL_UINT8(21, left.scl);
+  TEST_ASSERT_EQUAL_UINT8(22, right.sda);
+  TEST_ASSERT_EQUAL_UINT8(23, right.scl);
+  TEST_ASSERT_EQUAL_STRING("fTSkin1", left.nextionField);
+  TEST_ASSERT_EQUAL_STRING("fTSkin2", right.nextionField);
+  TEST_ASSERT_EQUAL_UINT8(64, DS18B20_PIN); // Arduino Mega pin A10
+  TEST_ASSERT_EQUAL(0, NEXTION_USE_SERIAL1);
+}
+
+void test_mlx_smbus_word_and_pec() {
+  // Melexis MLX90614 datasheet, Figure 6.
+  const uint8_t sample[] = {0xD2, 0x3A, 0x30};
+  float value = NAN;
+  TEST_ASSERT_EQUAL_HEX8(0x30, mlxReadWordPec(0x5A, 0x07, 0xD2, 0x3A));
+  TEST_ASSERT_EQUAL(MlxSampleError::None, mlxDecodeObjectTemperature(0x5A, sample, value));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 28.01f, value);
+
+  const uint8_t badPec[] = {0xD2, 0x3A, 0x31};
+  TEST_ASSERT_EQUAL(MlxSampleError::Pec, mlxDecodeObjectTemperature(0x5A, badPec, value));
+  const uint8_t errorBit[] = {0xD2, 0xBA, mlxReadWordPec(0x5A, 0x07, 0xD2, 0xBA)};
+  TEST_ASSERT_EQUAL(MlxSampleError::Range, mlxDecodeObjectTemperature(0x5A, errorBit, value));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 28.01f, value);
+}
+
+void test_mlx_startup_each_bus_independent() {
+  for (uint8_t failed = 0; failed < SKIN_SENSOR_COUNT; ++failed) {
+    const uint8_t healthy = 1 - failed;
+    MlxPollState poll[SKIN_SENSOR_COUNT] = {};
+    TemperatureFaultState temperature[SKIN_SENSOR_COUNT];
+    for (auto &sensor : temperature) temperatureStateInitialize(sensor);
+    TEST_ASSERT_EQUAL(MlxPollAction::Begin, mlxPollAction(poll[failed], 0));
+    mlxRecordSample(poll[failed], temperature[failed], false, NAN, 10);
+    TEST_ASSERT_EQUAL(MlxPollAction::Begin, mlxPollAction(poll[healthy], 10));
+    mlxRecordSample(poll[healthy], temperature[healthy], true, 24.0f, 15);
+    TEST_ASSERT_FALSE(temperature[failed].valid);
+    TEST_ASSERT_TRUE(temperature[healthy].valid);
+    TEST_ASSERT_EQUAL(MlxPollAction::Wait, mlxPollAction(poll[failed], 10 + TEMP_REINIT_INTERVAL_MS - 1));
+    TEST_ASSERT_EQUAL(MlxPollAction::Recover, mlxPollAction(poll[failed], 10 + TEMP_REINIT_INTERVAL_MS));
+    TEST_ASSERT_EQUAL(MlxPollAction::Read, mlxPollAction(poll[healthy], 15 + MLX_READ_INTERVAL_MS));
+  }
+}
+
+void test_mlx_disconnect_recovery_and_staleness_each_bus() {
+  for (uint8_t failed = 0; failed < SKIN_SENSOR_COUNT; ++failed) {
+    const uint8_t healthy = 1 - failed;
+    MlxPollState poll[SKIN_SENSOR_COUNT] = {};
+    TemperatureFaultState temperature[SKIN_SENSOR_COUNT];
+    for (uint8_t slot = 0; slot < SKIN_SENSOR_COUNT; ++slot) {
+      temperatureStateInitialize(temperature[slot]);
+      mlxRecordSample(poll[slot], temperature[slot], true, 24.0f + slot, 100);
+    }
+
+    uint32_t now = 100;
+    for (uint8_t i = 0; i < TEMP_FAIL_COUNT_LIMIT; ++i) {
+      now += MLX_READ_INTERVAL_MS;
+      mlxRecordSample(poll[failed], temperature[failed], false, NAN, now);
+      mlxRecordSample(poll[healthy], temperature[healthy], true, 24.0f + healthy, now);
+    }
+    TEST_ASSERT_TRUE(temperature[failed].stale);
+    TEST_ASSERT_FALSE(temperature[failed].valid);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 24.0f + failed, temperature[failed].lastGoodValue);
+    TEST_ASSERT_EQUAL_UINT32(100, temperature[failed].lastGoodMs);
+    TEST_ASSERT_TRUE(temperatureStateUsable(temperature[healthy], now, TEMP_STALE_TIMEOUT_MS));
+    TEST_ASSERT_TRUE(poll[failed].recovering);
+    TEST_ASSERT_FALSE(poll[healthy].recovering);
+
+    now += TEMP_REINIT_INTERVAL_MS;
+    TEST_ASSERT_EQUAL(MlxPollAction::Recover, mlxPollAction(poll[failed], now));
+    mlxRecordSample(poll[healthy], temperature[healthy], false, NAN, now);
+    mlxRecordSample(poll[failed], temperature[failed], true, 27.0f, now);
+    TEST_ASSERT_EQUAL_UINT8(0, temperature[failed].failCount);
+    TEST_ASSERT_EQUAL_UINT8(1, temperature[healthy].failCount);
+    TEST_ASSERT_FALSE(poll[failed].recovering);
+    TEST_ASSERT_EQUAL(MlxPollAction::Read, mlxPollAction(poll[failed], now + MLX_READ_INTERVAL_MS));
+
+    const uint32_t checkAt = now + TEMP_STALE_TIMEOUT_MS - MLX_READ_INTERVAL_MS;
+    for (auto &sensor : temperature) temperatureStateRefresh(sensor, checkAt, TEMP_STALE_TIMEOUT_MS);
+    TEST_ASSERT_TRUE(temperature[healthy].stale);
+    TEST_ASSERT_FALSE(temperature[failed].stale);
+  }
+}
+
 int main(int,char**) {
   UNITY_BEGIN();
   RUN_TEST(test_model_direct_reference_curve); RUN_TEST(test_model_zero_and_nonnegative);
@@ -185,5 +276,9 @@ int main(int,char**) {
   RUN_TEST(test_flow_setpoint_none_scale_and_pending_apply); RUN_TEST(test_flow_setpoint_timeout_and_wraparound);
   RUN_TEST(test_temperature_fault_state); RUN_TEST(test_timer_and_format);
   RUN_TEST(test_manual_fan_apply_and_transition); RUN_TEST(test_pending_gate_and_timeout); RUN_TEST(test_configurable_gate_servo_points); RUN_TEST(test_model_estimates_are_not_clamped_by_user_target_limit);
+  RUN_TEST(test_mlx_bus_and_nextion_mapping);
+  RUN_TEST(test_mlx_smbus_word_and_pec);
+  RUN_TEST(test_mlx_startup_each_bus_independent);
+  RUN_TEST(test_mlx_disconnect_recovery_and_staleness_each_bus);
   return UNITY_END();
 }

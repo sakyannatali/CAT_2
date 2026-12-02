@@ -70,11 +70,17 @@ means **applied AUTO model power**.
 
 ## Temperature fault policy
 
+The two MLX90614 sensors share address `0x5A` on separate physical buses.
+The PCA9547 has been removed. The left sensor uses Mega Wire on SDA D20 and
+SCL D21 (`fTSkin1`). The right sensor uses software I²C on SDA D22 and
+SCL D23 (`fTSkin2`). DS18B20 stays on A10 and Nextion Serial2 on D16/D17.
+
 DS18B20 and both GY-906 channels retain a last-good value, timestamp and
 failure count. Three failures or a 2.5-second age marks a channel stale;
-recovery is attempted at most once per second. A stale temperature remains a
-diagnostic condition but does not stop model AUTO, because this model has no
-temperature or density feedback.
+recovery is attempted at most once per second per sensor. A failed MLX
+reinitializes its own bus while the other temperature field keeps updating.
+`temp status` reports both buses and each sensor's last error. Stale
+temperatures are diagnostic only. Model AUTO runs independently of temperature.
 
 ## Documentation
 

@@ -49,10 +49,7 @@ void appStateBegin() {
   app.timerRunning=false;
   app.timerElapsedMs=0;
   temperatureStateInitialize(app.outletTemperature);
-  for(uint8_t i=0;i<2;++i) {
-    temperatureStateInitialize(app.skinTemperature[i]);
-    app.tof[i]={255,0,0,0,false,false,false,false,false,0};
-  }
+  for (auto &temperature : app.skinTemperature) temperatureStateInitialize(temperature);
   app.modelFlow={0,0,0};
   app.modelTargetFanPowerPercent=0;
   app.modelStatus=FLOW_MODEL_NONE;

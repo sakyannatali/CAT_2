@@ -59,23 +59,40 @@ static const float GATE_COMMAND_MIN_PERCENT = -100.0f;
 static const float GATE_COMMAND_MAX_PERCENT = 100.0f;
 static const float GATE_COMMAND_EDIT_STEP_PERCENT = 10.0f;
 
-static const uint8_t I2C_MUX_ADDRESS = 0x70;
+enum class I2cBus : uint8_t { Wire, Software };
+static const uint8_t LEFT_MLX_I2C_ADDRESS = 0x5A;
+static const uint8_t RIGHT_MLX_I2C_ADDRESS = 0x5A;
+static const uint8_t HW_I2C_SDA_PIN = 20;
+static const uint8_t HW_I2C_SCL_PIN = 21;
+static const uint8_t RIGHT_MLX_SDA_PIN = 22;
+static const uint8_t RIGHT_MLX_SCL_PIN = 23;
+static const uint8_t SKIN_LEFT = 0;
+static const uint8_t SKIN_RIGHT = 1;
+static const uint8_t SKIN_SENSOR_COUNT = 2;
+struct SkinSensorConfig {
+  I2cBus bus;
+  uint8_t address, sda, scl;
+  const char *nextionField;
+};
+static const SkinSensorConfig SKIN_SENSORS[SKIN_SENSOR_COUNT] = {
+  {I2cBus::Wire, LEFT_MLX_I2C_ADDRESS, HW_I2C_SDA_PIN, HW_I2C_SCL_PIN, "fTSkin1"},
+  {I2cBus::Software, RIGHT_MLX_I2C_ADDRESS, RIGHT_MLX_SDA_PIN, RIGHT_MLX_SCL_PIN, "fTSkin2"}
+};
+
 static const uint32_t I2C_CLOCK_HZ = 50000UL;
 static const uint32_t I2C_WIRE_TIMEOUT_US = 50000UL;
-static const uint16_t I2C_MUX_SETTLE_US = 250;
-static const uint8_t I2C_CHANNEL_COUNT = 8;
-static const uint8_t TOF_SENSOR_COUNT = 2;
-static const uint16_t TOF_TIMEOUT_MS = 50;
-static const uint32_t TOF_TIMING_BUDGET_US = 20000UL;
+static const uint8_t SOFT_I2C_HALF_PERIOD_US = 5;
+static const uint32_t SOFT_I2C_TRANSACTION_TIMEOUT_US = 5000UL;
+static const uint8_t TOF_SENSOR_COUNT = SKIN_SENSOR_COUNT;
 static const uint32_t TOF_STALE_MS = 1500UL;
-static const uint32_t TOF_REINIT_MS = 10000UL;
+static const uint32_t TOF_READ_INTERVAL_MS = 60UL;
 
 static const uint8_t DS18B20_RESOLUTION = 12;
 static const uint32_t DS18B20_CONVERSION_MS = 800UL;
 static const uint8_t TEMP_FAIL_COUNT_LIMIT = 3;
 static const uint32_t TEMP_STALE_TIMEOUT_MS = 2500UL;
 static const uint32_t TEMP_REINIT_INTERVAL_MS = 1000UL;
-static const uint32_t GY906_INTERVAL_MS = 500UL;
+static const uint32_t MLX_READ_INTERVAL_MS = 1000UL;
 
 // Set to 1 only after recompiling the HMI and moving its cable to Serial1.
 #define NEXTION_USE_SERIAL1 0

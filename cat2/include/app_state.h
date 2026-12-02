@@ -1,11 +1,12 @@
 #pragma once
 #include <Arduino.h>
+#include "config.h"
 #include "pure_logic.h"
 #include "flow_model.h"
 
 enum FlowControlMode : uint8_t { FLOW_MANUAL, FLOW_AUTO };
 struct TofState {
-  uint8_t channel, modelId, revisionId;
+  uint8_t modelId, revisionId;
   uint16_t distanceMm;
   bool present, supportedModel, initialized, timeout, valid;
   uint32_t updatedMs;
@@ -18,8 +19,8 @@ struct AppState {
   PendingApplyState ventPowerEdit, gateEdit;
   FlowSetpointState flowSetpoint;
   bool timerRunning; uint32_t timerElapsedMs;
-  TemperatureFaultState outletTemperature, skinTemperature[2];
-  TofState tof[2];
+  TemperatureFaultState outletTemperature, skinTemperature[SKIN_SENSOR_COUNT];
+  TofState tof[TOF_SENSOR_COUNT];
   FlowEstimate modelFlow;
   float modelTargetFanPowerPercent;
   FlowModelStatus modelStatus;

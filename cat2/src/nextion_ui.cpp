@@ -12,7 +12,8 @@ enum UiFieldIndex : uint8_t {
 };
 struct UiField { const char *name; char sent[32]; };
 static UiField fields[UI_FIELD_COUNT]={
-  {"fTIn",{}},{"fVolume1",{}},{"fVolume2",{}},{"fTSkin1",{}},{"fLSkin1",{}},{"fTSkin2",{}},{"fLSkin2",{}},
+  {"fTIn",{}},{"fVolume1",{}},{"fVolume2",{}},{SKIN_SENSORS[SKIN_LEFT].nextionField,{}},{"fLSkin1",{}},
+  {SKIN_SENSORS[SKIN_RIGHT].nextionField,{}},{"fLSkin2",{}},
   {"fCompStatus",{}},{"fVentStatus",{}},{"tVentSet",{}},{"tGateSet",{}},{"tFlowSet",{}},{"fTimer",{}},
   {"fMode",{}},{"fModeStatus",{}},{"fSetpoint",{}},{"fPiOutput",{}},{"fError",{}}
 };
@@ -61,7 +62,7 @@ static void fieldValue(UiFieldIndex index,char *out,size_t size,uint32_t now) {
       break;
     }
     case UI_SKIN1: case UI_SKIN2: {
-      const TemperatureFaultState &temperature=app.skinTemperature[index==UI_SKIN1?0:1];
+      const TemperatureFaultState &temperature=app.skinTemperature[index==UI_SKIN1?SKIN_LEFT:SKIN_RIGHT];
       if(temperatureStateUsable(temperature,now,TEMP_STALE_TIMEOUT_MS)) { formatFixed1(temperature.value,value,sizeof(value)); snprintf(out,size,"%s °C",value); }
       else strcpy(out,"—");
       break;
@@ -93,8 +94,8 @@ static void fieldValue(UiFieldIndex index,char *out,size_t size,uint32_t now) {
     case UI_ERROR:
       if(app.flowControlMode==FLOW_AUTO && app.modelStatus!=FLOW_MODEL_OK && app.modelStatus!=FLOW_MODEL_NONE) { strncpy(out,flowModelStatusText(app.modelStatus),size-1); out[size-1]=0; }
       else if(app.outletTemperature.stale) strcpy(out,"TEMP SENSOR STALE");
-      else if(app.skinTemperature[0].stale) strcpy(out,"GY906 1 STALE");
-      else if(app.skinTemperature[1].stale) strcpy(out,"GY906 2 STALE");
+      else if(app.skinTemperature[SKIN_LEFT].stale) strcpy(out,"LEFT MLX STALE");
+      else if(app.skinTemperature[SKIN_RIGHT].stale) strcpy(out,"RIGHT MLX STALE");
       break;
     default: break;
   }

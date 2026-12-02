@@ -6,4 +6,3 @@ void tofSensorsScan();
 void tofSensorsPrintStatus();
 void tofSensorsReadNow();
 void tofSensorsSetEnabled(bool enabled);
-bool tofSensorsEnabled();
